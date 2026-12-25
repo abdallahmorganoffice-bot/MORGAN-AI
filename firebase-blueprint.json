@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "FINANCE_MANAGER", "OPERATIONS_MANAGER", "SUPPORT_MANAGER", "SUPPORT_AGENT", "SERVICE_MANAGER", "CUSTOMER"] },
+        "language": { "type": "string", "enum": ["en", "ar"] },
+        "currency": { "type": "string", "enum": ["USD", "EUR", "GBP", "SAR", "AED", "EGP"] }
+      },
+      "required": ["id", "email", "name", "role"]
+    },
+    "Service": {
+      "title": "DigitalService",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "priceUsdCents": { "type": "integer" },
+        "availability": { "type": "string", "enum": ["ACTIVE", "DRAFT", "PAUSED", "BLOCKED_CONFIG"] }
+      },
+      "required": ["id", "categoryId", "priceUsdCents", "availability"]
+    },
+    "Order": {
+      "title": "Order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "status": { "type": "string" },
+        "fundedAmountCentsUsd": { "type": "integer" }
+      },
+      "required": ["id", "customerId", "serviceId", "status"]
+    },
+    "LedgerEntry": {
+      "title": "FinancialLedgerEntry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "entryType": { "type": "string" },
+        "direction": { "type": "string", "enum": ["CREDIT", "DEBIT"] },
+        "amountCentsUsd": { "type": "integer" },
+        "hash": { "type": "string" }
+      },
+      "required": ["id", "entryType", "direction", "amountCentsUsd", "hash"]
+    },
+    "Conversation": {
+      "title": "ChatConversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "customerId", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles and RBAC roles." },
+    "/services/{serviceId}": { "schema": { "$ref": "#/entities/Service" }, "description": "Global service catalog." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Customer orders isolated by customerId." },
+    "/ledger/{entryId}": { "schema": { "$ref": "#/entities/LedgerEntry" }, "description": "Append-only financial ledger." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Customer-isolated live chat threads." },
+    "/conversations/{conversationId}/internalNotes/{noteId}": { "schema": { "type": "object" }, "description": "Staff-only internal notes never readable by customers." }
+  }
+}

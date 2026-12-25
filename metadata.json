@@ -1,0 +1,6 @@
+{
+  "name": "Morgan AI",
+  "description": "Global multilingual AI-powered digital services marketplace with funded-before-execution order protection, native live chat, and autonomous agent orchestration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

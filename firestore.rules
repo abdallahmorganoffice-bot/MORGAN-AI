@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny across the entire database
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(roles) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isAdmin() {
+      return hasRole(['SUPER_ADMIN', 'ADMIN']);
+    }
+
+    function isStaff() {
+      return hasRole(['SUPER_ADMIN', 'ADMIN', 'FINANCE_MANAGER', 'OPERATIONS_MANAGER', 'SUPPORT_MANAGER', 'SUPPORT_AGENT', 'SERVICE_MANAGER']);
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || hasRole(['SUPPORT_MANAGER']));
+      // Self-registration can ONLY create CUSTOMER role with MFA disabled.
+      // Owner/admin/support roles are assigned strictly server-side.
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == 'CUSTOMER' &&
+        (!('mfaEnabled' in request.resource.data) || request.resource.data.mfaEnabled == false);
+      allow update: if isSignedIn() && (
+        (
+          request.auth.uid == userId &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.mfaEnabled == resource.data.mfaEnabled &&
+          request.resource.data.googleLinked == resource.data.googleLinked
+        ) ||
+        isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if resource.data.availability == 'ACTIVE' || isStaff();
+      allow write: if hasRole(['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER']);
+    }
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || isStaff());
+      // Financial state transitions and order creation MUST be performed server-side only.
+      allow write: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || hasRole(['SUPER_ADMIN', 'ADMIN', 'FINANCE_MANAGER']));
+      allow write: if false;
+    }
+
+    match /manualPayments/{submissionId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || hasRole(['SUPER_ADMIN', 'ADMIN', 'FINANCE_MANAGER']));
+      allow write: if false;
+    }
+
+    match /payoutRequests/{payoutId} {
+      allow read: if hasRole(['SUPER_ADMIN', 'ADMIN', 'FINANCE_MANAGER']);
+      allow write: if false;
+    }
+
+    match /ledger/{entryId} {
+      allow read: if hasRole(['SUPER_ADMIN', 'ADMIN', 'FINANCE_MANAGER']);
+      // Immutable append-only ledger: client writes strictly prohibited.
+      allow write: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /approvals/{approvalId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /agentRuns/{runId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /settings/{settingId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /promoAssets/{assetId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /promoSchedules/{scheduleId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || isStaff());
+      allow create: if isSignedIn() &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.humanTakeover != true;
+      allow update: if isSignedIn() && (
+        (
+          resource.data.customerId == request.auth.uid &&
+          request.resource.data.customerId == resource.data.customerId &&
+          request.resource.data.assignedStaffId == resource.data.assignedStaffId &&
+          request.resource.data.humanTakeover == resource.data.humanTakeover &&
+          request.resource.data.priority == resource.data.priority
+        ) ||
+        isStaff()
+      );
+      allow delete: if false;
+
+      match /internalNotes/{noteId} {
+        // Strictly hidden from customers
+        allow read, write: if hasRole(['SUPER_ADMIN', 'ADMIN', 'SUPPORT_MANAGER', 'SUPPORT_AGENT']);
+      }
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
