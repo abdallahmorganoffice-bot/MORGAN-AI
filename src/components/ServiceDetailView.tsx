@@ -193,55 +193,117 @@ export function ServiceDetailView() {
             )}
 
             {isActive && (
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                  {lang === 'ar' ? 'جرّب معاينة قصيرة مجانية (مرة واحدة)' : 'Try a free short preview (1×)'}
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                    {lang === 'ar'
+                      ? 'جرّب الخدمة مجاناً قبل الدفع (1×)'
+                      : 'Try free before you pay (1×)'}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {lang === 'ar'
+                      ? 'شاهد معاينة قصيرة أولاً، وإذا أعجبتك ادفع لإكمال الطلب واستلام النتيجة الكاملة.'
+                      : 'Preview a short snippet first. Love it? Pay to continue and unlock the full deliverable.'}
+                  </p>
                 </div>
-                <input
-                  type="text"
-                  value={previewSample}
-                  onChange={(e) => setPreviewSample(e.target.value)}
-                  maxLength={240}
-                  placeholder={lang === 'ar' ? 'اكتب فكرة أو اسم منتج...' : 'Brief topic or product name...'}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
-                />
-                <button
-                  type="button"
-                  disabled={previewLoading}
-                  onClick={async () => {
-                    if (!user) {
-                      navigate('auth');
-                      return;
-                    }
-                    setPreviewError('');
-                    setPreviewResult('');
-                    setPreviewLoading(true);
-                    try {
-                      const res = await apiRequest<{ previewText: string }>(`/api/services/${service.id}/preview`, {
-                        method: 'POST',
-                        body: JSON.stringify({ sampleInput: previewSample, locale: worldLocale }),
-                      });
-                      setPreviewResult(res.previewText);
-                    } catch (err) {
-                      setPreviewError(err instanceof Error ? err.message : 'Preview unavailable.');
-                    } finally {
-                      setPreviewLoading(false);
-                    }
-                  }}
-                  className="w-full py-2 px-3 text-xs font-medium border border-blue-700/40 text-blue-800 dark:text-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer disabled:opacity-60"
-                >
-                  {previewLoading
-                    ? lang === 'ar' ? 'جارٍ إنشاء المعاينة...' : 'Generating preview...'
-                    : user
-                    ? lang === 'ar' ? 'عرض معاينة مجانية' : 'Get free preview'
-                    : lang === 'ar' ? 'سجّل الدخول لتجربة المعاينة' : 'Sign in for free preview'}
-                </button>
-                {previewError && (
-                  <p className="text-[11px] text-red-700 dark:text-red-400">{previewError}</p>
+
+                {!previewResult && (
+                  <>
+                    <input
+                      type="text"
+                      value={previewSample}
+                      onChange={(e) => setPreviewSample(e.target.value)}
+                      maxLength={240}
+                      placeholder={lang === 'ar' ? 'اكتب فكرة أو اسم منتج لتجربته...' : 'Enter a product or topic to test...'}
+                      className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      disabled={previewLoading}
+                      onClick={async () => {
+                        setPreviewError('');
+                        setPreviewResult('');
+                        setPreviewLoading(true);
+                        try {
+                          const res = await apiRequest<{ previewText: string; sampleInput?: string }>(
+                            `/api/services/${service.id}/preview`,
+                            {
+                              method: 'POST',
+                              body: JSON.stringify({ sampleInput: previewSample, locale: worldLocale }),
+                            },
+                          );
+                          setPreviewResult(res.previewText);
+                          try {
+                            sessionStorage.setItem(
+                              `morgan_preview_draft_${service.id}`,
+                              res.sampleInput || previewSample,
+                            );
+                          } catch {
+                            // Ignore storage restrictions
+                          }
+                        } catch (err) {
+                          setPreviewError(err instanceof Error ? err.message : 'Preview unavailable.');
+                        } finally {
+                          setPreviewLoading(false);
+                        }
+                      }}
+                      className="w-full py-2.5 px-3 text-xs font-semibold border border-blue-700/50 text-blue-800 dark:text-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer disabled:opacity-60"
+                    >
+                      {previewLoading
+                        ? lang === 'ar' ? 'جارٍ إنشاء المعاينة...' : 'Generating preview...'
+                        : lang === 'ar' ? 'جرّب معاينة مجانية الآن' : 'Try free preview now'}
+                    </button>
+                  </>
                 )}
+
+                {previewError && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-red-700 dark:text-red-400">{previewError}</p>
+                    <button
+                      type="button"
+                      onClick={() => navigate(user ? 'order-create' : 'auth', { serviceId: service.id })}
+                      className="w-full py-2 px-3 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md cursor-pointer"
+                    >
+                      {lang === 'ar' ? 'متابعة الدفع لاستلام النتيجة الكاملة' : 'Pay & unlock full result'}
+                    </button>
+                  </div>
+                )}
+
                 {previewResult && (
-                  <div className="p-2.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
-                    {previewResult}
+                  <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 overflow-hidden">
+                    <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300 border-b border-emerald-200/70 dark:border-emerald-900/70">
+                      {lang === 'ar' ? 'معاينة مجانية جزئية' : 'Free partial preview'}
+                    </div>
+                    <div className="p-3 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+                      {previewResult}
+                    </div>
+                    <div className="px-3 pb-3 pt-1 space-y-2.5">
+                      <div className="p-2 rounded bg-slate-200/70 dark:bg-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 select-none">
+                        {lang === 'ar'
+                          ? '🔒 بقية النتيجة الكاملة والتفاصيل ومراجعة الجودة مقفولة حتى تأكيد الدفع.'
+                          : '🔒 The full deliverable, details, and QA check remain locked until payment is verified.'}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            sessionStorage.setItem(`morgan_preview_draft_${service.id}`, previewSample);
+                          } catch {
+                            // Ignore
+                          }
+                          navigate(user ? 'order-create' : 'auth', { serviceId: service.id });
+                        }}
+                        className="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-md cursor-pointer"
+                      >
+                        {user
+                          ? lang === 'ar'
+                            ? `أعجبتني! ادفع وأكمل (${formatMoney(pricing.totalChargedCentsUsd, currency)})`
+                            : `Love it! Pay & Continue (${formatMoney(pricing.totalChargedCentsUsd, currency)})`
+                          : lang === 'ar'
+                          ? 'أعجبتني! سجّل الدخول وادفع لاستلامها كاملة'
+                          : 'Love it! Sign in & pay to get the full result'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

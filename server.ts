@@ -162,13 +162,34 @@ app.get('/api/catalog', (_req, res) => {
   });
 });
 
-// Try-before-you-buy: strictly 1 free short preview per verified account & service.
-// Never sends full deliverables to the browser.
-app.post('/api/services/:id/preview', requireAuth, chatLimiter, async (req: AuthedRequest, res) => {
-  const user = req.authUser!;
+// Try-before-you-buy: strictly 1 free short preview per account (or hashed IP for guests) & service.
+// Never sends full deliverables to the browser. Full output requires verified payment.
+app.get('/api/services/:id/preview-status', (req: AuthedRequest, res) => {
+  const serviceId = sanitizeText(req.params.id || '', 80);
+  const viewerKey = req.authUser ? `usr:${req.authUser.id}` : `ip:${hashIpAddress(req.ip)}`;
+  const used = db.read().analyticsEvents.some(
+    (e) =>
+      e.eventType === 'service_preview_used' &&
+      (e.metadata?.viewerKey === viewerKey || (req.authUser && e.userId === req.authUser.id)) &&
+      e.metadata?.serviceId === serviceId,
+  );
+  res.json({
+    serviceId,
+    used,
+    remainingPreviews: used ? 0 : 1,
+    requiresPaymentForFull: true,
+  });
+});
+
+app.post('/api/services/:id/preview', chatLimiter, async (req: AuthedRequest, res) => {
+  const user = req.authUser;
+  const viewerKey = user ? `usr:${user.id}` : `ip:${hashIpAddress(req.ip)}`;
   const serviceId = sanitizeText(req.params.id || '', 80);
   const sampleInput = sanitizeText(req.body?.sampleInput || '', 300);
-  const requestedLocale = sanitizeText(req.body?.locale || user.preferredResponseLanguage || user.language || 'en', 40);
+  const requestedLocale = sanitizeText(
+    req.body?.locale || user?.preferredResponseLanguage || user?.language || 'en',
+    40,
+  );
 
   if (!sampleInput || sampleInput.length < 5) {
     res.status(400).json({ error: 'Please enter a brief sample topic (at least 5 characters).' });
@@ -196,12 +217,15 @@ app.post('/api/services/:id/preview', requireAuth, chatLimiter, async (req: Auth
   const alreadyUsed = stateSnap.analyticsEvents.some(
     (e) =>
       e.eventType === 'service_preview_used' &&
-      e.userId === user.id &&
+      (e.metadata?.viewerKey === viewerKey || (user && e.userId === user.id)) &&
       e.metadata?.serviceId === service.id,
   );
   if (alreadyUsed) {
     res.status(429).json({
-      error: 'Free preview limit reached (1 preview per account per service). Place an order for the full deliverable.',
+      code: 'PREVIEW_LIMIT_REACHED',
+      error: requestedLocale.startsWith('ar')
+        ? 'لقد استخدمت المعاينة المجانية لهذه الخدمة. ادفع وأكمل الطلب لاستلام النتيجة الكاملة.'
+        : 'You have already used your free preview for this service. Pay and continue to unlock the full deliverable.',
     });
     return;
   }
@@ -217,9 +241,9 @@ app.post('/api/services/:id/preview', requireAuth, chatLimiter, async (req: Auth
     state.analyticsEvents.unshift({
       id: `evt_prv_${crypto.randomBytes(6).toString('hex')}`,
       eventType: 'service_preview_used',
-      userId: user.id,
+      userId: user?.id,
       path: `/services/${service.id}/preview`,
-      metadata: { serviceId: service.id, locale: requestedLocale },
+      metadata: { serviceId: service.id, locale: requestedLocale, viewerKey },
       timestamp: new Date().toISOString(),
     });
   });
@@ -241,8 +265,11 @@ app.post('/api/services/:id/preview', requireAuth, chatLimiter, async (req: Auth
     res.json({
       serviceId: service.id,
       previewOnly: true,
+      remainingFullLocked: true,
+      requiresSignInToOrder: !user,
       truncated: aiRes.text.trim().length > maxChars,
       previewText: snippet,
+      sampleInput,
       locale: requestedLocale,
       provider: aiRes.provider,
     });
@@ -250,10 +277,13 @@ app.post('/api/services/:id/preview', requireAuth, chatLimiter, async (req: Auth
     res.json({
       serviceId: service.id,
       previewOnly: true,
+      remainingFullLocked: true,
+      requiresSignInToOrder: !user,
       truncated: true,
       previewText: requestedLocale.startsWith('ar')
         ? `[معاينة تجريبية محدودة] "${service.name.ar}" — لم يتوفر مزوّد الذكاء الاصطناعي حالياً؛ سيُنشأ المخرج الكامل بعد تأكيد الدفع.`
         : `[Limited sample preview] "${service.name.en}" — AI provider is currently unavailable on free quota; full deliverable runs after payment verification.`,
+      sampleInput,
       locale: requestedLocale,
       provider: 'offline-safe-preview',
     });

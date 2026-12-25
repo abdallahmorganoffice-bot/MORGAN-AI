@@ -93,10 +93,13 @@ test('Stage 4: emergency stop and global daily AI cap block supervisor execution
   await assert.rejects(() => supervisor.executeQueuedOrder('missing', 'admin'), /DAILY_AI_CAP_REACHED/);
 });
 
-test('Stage 4: server.ts exposes free preview endpoint capped at 280 chars and 1 per user+service', () => {
+test('Stage 4: server.ts exposes free preview endpoint capped at 280 chars and 1 per user/guest+service', () => {
   const serverSource = fs.readFileSync('server.ts', 'utf8');
+  assert.match(serverSource, /app\.get\('\/api\/services\/:id\/preview-status'/);
   assert.match(serverSource, /app\.post\('\/api\/services\/:id\/preview'/);
   assert.match(serverSource, /service_preview_used/);
+  assert.match(serverSource, /viewerKey/);
+  assert.match(serverSource, /remainingFullLocked: true/);
   assert.match(serverSource, /const maxChars = 280;/);
   assert.match(serverSource, /previewOnly: true/);
 });

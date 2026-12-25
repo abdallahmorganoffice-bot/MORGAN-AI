@@ -49,6 +49,7 @@ export function OrderCreateView() {
   const [payerNote, setPayerNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [prefilledFromPreview, setPrefilledFromPreview] = useState(false);
 
   useEffect(() => {
     apiRequest<{ methods: PaymentMethodOption[] }>('/api/payments/methods')
@@ -61,6 +62,23 @@ export function OrderCreateView() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!service) return;
+    try {
+      const savedDraft = sessionStorage.getItem(`morgan_preview_draft_${service.id}`);
+      if (!savedDraft || !savedDraft.trim()) return;
+      const targetField =
+        service.requiredInputs.find((f) => f.type === 'textarea') ||
+        service.requiredInputs.find((f) => f.type === 'text');
+      if (targetField) {
+        setInputs((prev) => (prev[targetField.key] ? prev : { ...prev, [targetField.key]: savedDraft }));
+        setPrefilledFromPreview(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [service]);
 
   if (!user) {
     return (
@@ -250,6 +268,13 @@ export function OrderCreateView() {
       {!createdOrder ? (
         <form onSubmit={handleCreateOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+            {prefilledFromPreview && (
+              <div className="p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-900 dark:text-emerald-200">
+                {lang === 'ar'
+                  ? 'تم نقل فكرتك من التجربة المجانية تلقائياً — أكمل البيانات ثم ادفع لاستلام النتيجة الكاملة.'
+                  : 'Your sample topic from the free preview was pre-filled automatically — complete payment to unlock the full deliverable.'}
+              </div>
+            )}
             {service.requiredInputs.map((field) => (
               <div key={field.key}>
                 <label
